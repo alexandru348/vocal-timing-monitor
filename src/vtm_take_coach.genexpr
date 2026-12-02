@@ -1,0 +1,134 @@
+// in1: listening state; in2: confirmed grid observation; in3: signed ms;
+// in4: grid spacing ms; in5: grid division; in6: preflight clipping mask.
+// in7: Arrangement REC. Finalize the take only when recording actually ends.
+// in8: last Arrangement measure read from Live, or zero if unavailable.
+// Only produces visual feedback.
+History cursor(0);
+History division(0);
+History latest(0);
+History second(0);
+History third(0);
+History fourth(0);
+History latestAt(0);
+History secondAt(0);
+History thirdAt(0);
+History fourthAt(0);
+History latestBar(0);
+History secondBar(0);
+History thirdBar(0);
+History fourthBar(0);
+History advice(0);
+History adviceHold(0);
+History clipWarning(0);
+History wasRecording(0);
+History takeMonitored(0);
+History takeNear(0);
+History takeEarly(0);
+History takeLate(0);
+History takeSummary(0);
+History takeEarlyBar(0);
+History takeLateBar(0);
+
+recording = (in1 == 2) || (in1 == 3);
+micOverLimit = (in6 == 1) || (in6 == 3);
+nextClipWarning = !recording ? 0 : (micOverLimit ? 2 * samplerate : max(0, clipWarning - 1));
+warning = nextClipWarning > 0;
+active = in1 == 3;
+sameGrid = in5 == division;
+now = active ? (sameGrid ? cursor + 1 : 1) : 0;
+context = active && sameGrid;
+recent = context && (latestAt > 0) && (now - latestAt <= 3 * samplerate);
+accept = active && (in2 == 1) && (!recent || (now - latestAt >= in4 * samplerate / 2000));
+
+magnitude = abs(in3);
+near = magnitude <= min(30, 0.18 * in4);
+nearSupport = magnitude <= min(45, 0.22 * in4);
+clear = (magnitude >= min(75, 0.28 * in4)) && (magnitude <= 0.40 * in4);
+observed = near ? 1 : (nearSupport ? 4 : (clear ? (in3 < 0 ? 2 : 3) : 0));
+nextLatest = accept ? observed : (recent ? latest : 0);
+nextSecond = recent ? (accept ? latest : second) : 0;
+nextThird = recent ? (accept ? second : third) : 0;
+nextFourth = recent ? (accept ? third : fourth) : 0;
+nextLatestAt = accept ? now : (recent ? latestAt : 0);
+nextSecondAt = recent ? (accept ? latestAt : secondAt) : 0;
+nextThirdAt = recent ? (accept ? secondAt : thirdAt) : 0;
+nextFourthAt = recent ? (accept ? thirdAt : fourthAt) : 0;
+nextLatestBar = accept ? in8 : (recent ? latestBar : 0);
+nextSecondBar = recent ? (accept ? latestBar : secondBar) : 0;
+nextThirdBar = recent ? (accept ? secondBar : thirdBar) : 0;
+nextFourthBar = recent ? (accept ? thirdBar : fourthBar) : 0;
+
+// Three matching observations out of four tolerate an unclear accent without
+// giving a verdict from an isolated hit or an evenly split pattern.
+windowSamples = 6 * samplerate;
+firstVote = (nextLatestAt > 0) ? nextLatest : 0;
+secondVote = ((nextSecondAt > 0) && (now - nextSecondAt <= windowSamples)) ? nextSecond : 0;
+thirdVote = ((nextThirdAt > 0) && (now - nextThirdAt <= windowSamples)) ? nextThird : 0;
+fourthVote = ((nextFourthAt > 0) && (now - nextFourthAt <= windowSamples)) ? nextFourth : 0;
+nearVotes = (firstVote == 1) + (secondVote == 1) + (thirdVote == 1) + (fourthVote == 1);
+supportVotes = (firstVote == 4) + (secondVote == 4) + (thirdVote == 4) + (fourthVote == 4);
+earlyVotes = (firstVote == 2) + (secondVote == 2) + (thirdVote == 2) + (fourthVote == 2);
+lateVotes = (firstVote == 3) + (secondVote == 3) + (thirdVote == 3) + (fourthVote == 3);
+// Two tight accents can be supported by a third slightly farther away.
+// A run of borderline accents alone cannot produce a near-grid verdict.
+nearConfirmed = (nearVotes >= 2) && (nearVotes + supportVotes >= 3);
+confirmed = nearConfirmed ? 4 : (earlyVotes >= 3 ? 5 : (lateVotes >= 3 ? 6 : 0));
+enoughObservations = (nextThirdAt > 0) && (now - nextThirdAt <= windowSamples);
+listening = nextLatestAt > 0 ? (enoughObservations ? 9 : 10) : (now > 3 * samplerate ? 8 : 3);
+
+// Keep confirmed advice readable during a brief loss of timing evidence.
+holding = recording && sameGrid && (adviceHold > 0);
+shown = holding ? advice : confirmed;
+newAdvice = (shown != 0) && (shown != advice);
+nextHold = newAdvice ? (5 * samplerate - 1) : (holding ? adviceHold - 1 : 0);
+
+// Remember confirmed corrections even when a previous live tip is still held.
+// Bit weights 1, 2 and 4 select the corresponding summary text after REC.
+arrangementRec = in7 == 1;
+newTake = arrangementRec && !wasRecording;
+finishedTake = !arrangementRec && wasRecording && takeMonitored;
+nextTakeMonitored = arrangementRec && (recording || takeMonitored);
+nextTakeNear = arrangementRec && ((recording && (shown == 4)) || takeNear);
+newEarly = arrangementRec && accept && (confirmed == 5);
+newLate = arrangementRec && accept && (confirmed == 6);
+nextTakeEarly = arrangementRec && (newEarly || takeEarly);
+nextTakeLate = arrangementRec && (newLate || takeLate);
+nextSummary = newTake ? 0 : (finishedTake ? 12 + takeNear + 2 * takeEarly + 4 * takeLate : takeSummary);
+// Keep the oldest located supporting accent of the first passage in each direction.
+direction = confirmed - 3;
+replayBar = ((fourthVote == direction) && (nextFourthBar > 0)) ? nextFourthBar :
+            (((thirdVote == direction) && (nextThirdBar > 0)) ? nextThirdBar :
+             (((secondVote == direction) && (nextSecondBar > 0)) ? nextSecondBar :
+              ((firstVote == direction) ? nextLatestBar : 0)));
+nextEarlyBar = newTake ? 0 : (newEarly && (takeEarlyBar == 0) ? replayBar : takeEarlyBar);
+nextLateBar = newTake ? 0 : (newLate && (takeLateBar == 0) ? replayBar : takeLateBar);
+liveMessage = shown != 0 ? shown : (active ? (warning ? 11 : listening) : in1);
+showSummary = (in1 == 1) && (nextSummary > 0);
+out1 = showSummary ? nextSummary : liveMessage;
+out2 = showSummary ? nextEarlyBar : 0;
+out3 = showSummary ? nextLateBar : 0;
+cursor = now;
+division = in5;
+latest = nextLatest;
+second = nextSecond;
+third = nextThird;
+fourth = nextFourth;
+latestAt = nextLatestAt;
+secondAt = nextSecondAt;
+thirdAt = nextThirdAt;
+fourthAt = nextFourthAt;
+latestBar = nextLatestBar;
+secondBar = nextSecondBar;
+thirdBar = nextThirdBar;
+fourthBar = nextFourthBar;
+advice = shown;
+adviceHold = nextHold;
+clipWarning = nextClipWarning;
+wasRecording = arrangementRec;
+takeMonitored = nextTakeMonitored;
+takeNear = nextTakeNear;
+takeEarly = nextTakeEarly;
+takeLate = nextTakeLate;
+takeSummary = nextSummary;
+takeEarlyBar = nextEarlyBar;
+takeLateBar = nextLateBar;

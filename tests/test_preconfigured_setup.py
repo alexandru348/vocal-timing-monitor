@@ -12,11 +12,11 @@ from test_latency import result
 
 
 class TestSetupGraph(ClarityGraph):
-    def __init__(self, matching=True, calibration_report=None):
+    def __init__(self, matching=True, calibration_report=None, *, live_coaching=False):
         super().__init__()
         self.boxes={};self.wires=defaultdict(list)
-        self._flatten(make_clarity_patch(test_setup=load_test_setup(),
-                                         calibration_report=calibration_report)['patcher'],'root')
+        self._flatten(make_clarity_patch(test_setup=load_test_setup(), calibration_report=calibration_report,
+                                         guided_stop=live_coaching, live_coaching=live_coaching)['patcher'],'root')
         if matching:
             self.metadata[202]['routing_type']['display_name']='No Input'
             self.metadata[203]['routing_type']['display_name']='Test Reference Beat'
@@ -38,6 +38,18 @@ class TestSetupGraph(ClarityGraph):
 
 
 class PreconfiguredSetupTests(unittest.TestCase):
+    def test_coaching_build_resolves_the_test_route_with_stop_disabled(self):
+        g = TestSetupGraph(live_coaching=True).start()
+        choices(g, ('No Input','Other','Test Reference Beat'), ('Post FX','Post Mixer','Pre FX'))
+        g.drain()
+        self.assertEqual(commands(g), [('type', 2), ('channel', 1)])
+        self.assertEqual(g.state['root/asrc-report']['data']['test_setup_ready'], (1,))
+        self.assertEqual(g.preflight_params['sourcemode'], 1)
+        self.assertEqual(g.state['root/popup/autostop']['value'], 0)
+        self.assertEqual(g.state['root/as-effective-change']['value'], 0)
+        self.assertFalse(g.calls)
+        self.assertIn('root/popup/take-coach-toggle', g.boxes)
+
     def test_exact_instrumental_and_post_mixer_defaults_restore_against_current_lists(self):
         g=TestSetupGraph().start()
         choices(g,('No Input','Other','Test Reference Beat'),('Post FX','Post Mixer','Pre FX'))

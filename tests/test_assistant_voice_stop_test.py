@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from assistant_clarity import make_clarity_patch, RHYTHM_TEST_MARGIN_MS
+from assistant_clarity import make_clarity_patch, RHYTHM_TEST_MARGIN_MS, TIMING_GUIDED_MESSAGES
 from assistant_test_setup import load_test_setup
 from assistant_voice_stop_test import SECOND_CUE_DELAY_MS, SOURCE
 from gen_harness import Engine, compile_harness, load_library
@@ -44,12 +44,56 @@ class VoiceStopTests(unittest.TestCase):
         self.assertEqual(rows[events[1], 4], 17)
         np.testing.assert_allclose(rows[-1], [3, 2, 4, delay, 0, 0, 0], atol=.03)
 
+    def test_preparation_can_recover_in_same_recording(self):
+        rate = 16000
+        stage = np.repeat([1, 2, 3, 4, 5], [1600, 3200, 128000, 3200, 24000])
+        capture, _, _ = run_capture(rate, [3480])
+        cut = rate // 5
+        for sessiontoken in (1, 2):
+            with self.subTest(sessiontoken=sessiontoken):
+                voice = VoiceStop(sr=rate, generation=17, sessiontoken=1)
+                voice.evaluate(capture[:cut], stage[:cut])
+                voice.set(generation=18, sessiontoken=sessiontoken)
+                rows = voice.evaluate(capture[cut:], stage[cut:])
+                self.assertEqual(rows[-1, 0], int(sessiontoken == 1))
+                self.assertEqual(set(rows[:, 4]), {0, 18} if sessiontoken == 1 else {0})
+
+    def test_confirmed_onset_within_half_a_beat_can_request_stop(self):
+        rate = 44100
+        stage = np.repeat([1, 2, 3, 4, 5], [4410, 8820, 352800, 8820, 66150])
+        for deviation, eligible in ((-256.932, True), (299, True),
+                                    (-301, False), (301, False)):
+            with self.subTest(deviation=deviation):
+                capture, _, _ = run_capture(rate, [1800 + deviation])
+                rows = VoiceStop(sr=rate, generation=17).evaluate(capture, stage)
+                self.assertEqual(set(rows[:, 4]), {0, 17} if eligible else {0})
+                if eligible:
+                    np.testing.assert_allclose(rows[-1, 1:4],
+                                               [1, 3 if deviation < 0 else 4, deviation], atol=.001)
+
+    def test_interruption_discards_queued_stop_and_allows_next_cue(self):
+        rate = 16000
+        stage = np.repeat([1, 2, 3, 4, 5], [1600, 3200, 128000, 3200, 24000])
+        capture, _, _ = run_capture(rate, [3480, 4980], mic_pause=(4110, 4400))
+        ms = np.arange(len(stage)) * 1000 / rate
+        permit = (ms < 4110) | (ms >= 4400)
+        cut = round(4.3 * rate)
+        voice = VoiceStop(sr=rate, generation=17, sessiontoken=1)
+        before = voice.evaluate(capture[:cut], stage[:cut], permit=permit[:cut])
+        self.assertEqual(before[-1, 0], 1)
+        self.assertFalse(before[:, 4].any())
+        voice.set(generation=18)
+        after = voice.evaluate(capture[cut:], stage[cut:], permit=permit[cut:])
+        self.assertFalse(after[ms[cut:] < 4980, 4].any())
+        self.assertEqual(set(after[:, 4]), {0, 18})
+        self.assertEqual(after[-1, 1], 3)
+
     def test_microphone_only_pause_delays_stop_and_times_out_safely(self):
         rate = 16000
         stage = np.repeat([1, 2, 3, 4, 5], [1600, 3200, 128000, 3200, 24000])
         ms = np.arange(len(stage)) * 1000 / rate
-        for end, ref_pause, dispatch, expired in ((4400, False, True, 0), (4800, False, False, 1),
-                                                   (4400, True, False, 0)):
+        for end, ref_pause, dispatch, expired in ((4400, False, True, 0), (4740, False, True, 0),
+                                                  (5100, False, False, 1), (4740, True, False, 0)):
             with self.subTest(end=end, ref_pause=ref_pause):
                 capture, _, _ = run_capture(rate, [1800, 3480], mic_pause=(4110, end), ref_pause=ref_pause)
                 permit = (ms < 4110) | (ms >= end)
@@ -128,3 +172,39 @@ class VoiceStopTests(unittest.TestCase):
                 report = graph.state['root/asrc-report']['data']
                 self.assertEqual(report['voice_stop_test_calls'], (int(bool(expected)),))
                 self.assertEqual(report['voice_stop_test_readback'], (9 if expected else 0,))
+
+    def test_safety_loss_invalidates_requests_and_record_off_invalidates_probe(self):
+        graph = ClarityGraph(guided_stop=True).initialized()
+        graph.emit('root/lat-observe-0', (1,))
+        graph.toggle_stop_at_idle_poll()
+        graph.emit('root/safety', (1,))
+        session = graph.state['root/voice-stop-session-count']['value']
+        generation = graph.state['root/as-generation-store']['value']
+
+        graph.emit('root/safety', (0,))
+        graph.emit('root/safety', (1,))
+        self.assertGreater(graph.state['root/as-generation-store']['value'], generation)
+        self.assertEqual(graph.state['root/voice-stop-session-count']['value'], session)
+
+        graph.emit('root/lat-observe-0', (0,))
+        self.assertGreater(graph.state['root/voice-stop-session-count']['value'], session)
+
+    def test_confirmed_stop_overrides_probe_interruption_in_either_order(self):
+        note = 'root/asrc-popup/aq-guided-timing-note'
+        for confirm_first in (True, False):
+            with self.subTest(confirm_first=confirm_first):
+                graph = ClarityGraph(guided_stop=True).initialized()
+                graph.send('root/asrc-popup/aq-guided-rhythm-start', (1,))
+                graph.emit('root/aq-guided-timing-stage', (3,))
+                if confirm_first:
+                    graph.emit('root/stop-check-select')
+                graph.emit('root/aq-guided-timing-stage', (6,))
+                graph.emit('root/aq-rhythm-cue', (11,))
+                if not confirm_first:
+                    self.assertIn('Verifică redarea', ' '.join(map(str, graph.state[note]['label'])))
+                    graph.emit('root/stop-check-select')
+                self.assertEqual(' '.join(graph.state[note]['label']),
+                                 'Oprire automată confirmată. Apasă Salvează raportul.')
+                graph.send('root/asrc-popup/aq-guided-phrase-start', (1,))
+                graph.emit('root/aq-guided-timing-stage', (1,))
+                self.assertEqual(' '.join(graph.state[note]['label']), TIMING_GUIDED_MESSAGES[1])

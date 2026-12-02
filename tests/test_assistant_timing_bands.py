@@ -353,6 +353,32 @@ class EnergyAttackTests(unittest.TestCase):
         self.assertEqual(rhythm[2], 1)
         self.assertEqual(log[0], 0)
 
+    def test_rhythm_retry_requires_a_new_clean_control(self):
+        rate = 8000
+        hop = 16
+        stage = np.repeat([1, 2, 3, 2, 3], [rate, 5*rate, 80, 5*rate, rate])
+        clock = np.arange(len(stage))
+        frame = clock % hop == hop-1
+        first_speech = 6 * rate
+        second_speech = 11 * rate + 80
+        control = (stage == 2) & ((clock >= 4*rate) & (clock < first_speech) |
+                                  (clock >= second_speech-2*rate))
+        for repeated_spike in (False, True):
+            with self.subTest(repeated_spike=repeated_spike):
+                level = np.full(len(stage), .018)
+                level[4*rate:4*rate+80] = .12
+                if repeated_spike:
+                    level[second_speech-rate:second_speech-rate+80] = .12
+                speech_at = second_speech + rate//4
+                level[speech_at:speech_at+400] = .12
+                rows = EnergyAttacks(sr=rate, shortframes=1).run(
+                    left=stage, right=np.where(stage == 3, 1, 0), phase=control | (stage == 3),
+                    extra=(level, frame, .03, 2, .5, 600, 0, clock, 2, 0, 0))
+                self.assertEqual(rows[first_speech, 0], 3)
+                self.assertFalse(rows[:second_speech, 11].any())
+                self.assertEqual(rows[-1, 0], 3 if repeated_spike else 2)
+                self.assertEqual(np.count_nonzero(rows[:, 11]), 0 if repeated_spike else 1)
+
     def test_resume_during_a_rise_does_not_fabricate_an_onset(self):
         _, final, log, _ = self.probe(interrupted=True)
         self.assertEqual(final[0], 2)

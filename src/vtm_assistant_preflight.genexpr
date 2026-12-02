@@ -42,6 +42,9 @@ History micenv(0);
 History refenv(0);
 History michold(0);
 History refhold(0);
+History coachRefEnv(0);
+History coachRefHold(0);
+History coachEpoch(0);
 History miccliphold(0);
 History refcliphold(0);
 History epoch(0);
@@ -377,6 +380,19 @@ out59 = nlastclipinputs;
 // Diagnostic sample alignment is available before speech identity is known.
 // Deliberately narrower than detectpermit and unrelated to musical quality.
 out60 = detectpermit && timingready && timingok && (sourcemode == 1);
+// The coaching path can measure mic onsets during input overload. Its
+// independent reference history still invalidates on routing, clock or beat faults.
+coachReferenceReset = !transportcontext || nonclipboundary || (nrefclip > 0);
+coachRefCoef = exp(-1 / (samplerate * (reflevel > coachRefEnv ? 0.002 : 0.020)));
+nextCoachRefEnv = coachReferenceReset ? 0 : reflevel + coachRefCoef * (coachRefEnv - reflevel);
+nextCoachRefHold = coachReferenceReset ? 0 : ((nextCoachRefEnv >= clamp(reffloor, 0.00001, 0.5)) ?
+                     samplerate * 0.400 : max(0, coachRefHold - 1));
+nextCoachEpoch = coachEpoch + (nonclipboundary || ((clips >= 2) != (prevclips >= 2)));
+out61 = timingready && timingok && (sourcemode == 1) && (nextCoachRefHold > 0);
+out62 = nextCoachEpoch;
+coachRefEnv = nextCoachRefEnv;
+coachRefHold = nextCoachRefHold;
+coachEpoch = nextCoachEpoch;
 lastclipinputs = nlastclipinputs;
 
 clock = clock + 1;

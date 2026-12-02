@@ -26,6 +26,7 @@ OUTPUTS = ('state', 'detectpermit', 'evaluatepermit', 'rawphase',
            'last_endpoint_expectedinc', 'last_endpoint_error_samples',
            'probe_clip_pause', 'last_clip_input_mask', 'timing_probe_permit')
 DIAGNOSTIC_OUTPUTS = OUTPUTS[13:]
+OUTPUTS += ('coach_timing_permit', 'coach_epoch')
 STATES = {
     0: 'Asistent oprit',
     1: 'Dispozitiv inactiv',

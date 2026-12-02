@@ -530,7 +530,9 @@ class ClarityIntegrationTests(unittest.TestCase):
         self.assertEqual({dst[0] for src, dst in wiring if src[0] == 'aq-timing-energy-attacks'},
                          {f'aq-timing-energy-attacks-sample-{i}'
                           for i in range(sum(size for _, size in TIMING_ENERGY_ATTACKS_FIELDS))} |
-                         {'aq-timing-energy-attack-grid', 'aq-timing-energy-attack-log', 'aq-rhythm-capture'})
+                         {'aq-timing-energy-attack-grid', 'aq-timing-energy-attack-log', 'aq-rhythm-capture',
+                          'aq-rhythm-control-state'})
+        self.assertIn((('aq-rhythm-control-feedback', 0), ('aq-guided-timing-engine', 0)), wiring)
         self.assertEqual({dst for src, dst in wiring if src[0] == 'aq-rhythm-review'},
                          {('aq-rhythm-results', 5), ('aq-rhythm-results', 6)})
         self.assertEqual({dst for src, dst in wiring if src == ('aq-timing-energy-attacks', 16)},

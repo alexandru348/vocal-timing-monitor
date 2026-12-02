@@ -36,6 +36,7 @@ class Graph:
         self.now = 0; self.timers = {}
         self.auto_api_readback=True; self.simulate_stop_effect=True; self.playing=True
         self.recording=0; self.session_record=0; self.session_record_status=0
+        self.loop=0; self.loop_start=0.; self.loop_length=4.
         self._flatten(PATCH['patcher'], 'root')
 
     def _flatten(self, patch, prefix):
@@ -90,6 +91,7 @@ class Graph:
             return
         if cls in ['comment', 'panel']:
             if head == 'set': s['label'] = msg[1:]
+            if head == 'hidden': s['hidden'] = msg[1]
             return
         if cls == 'live.scope~':
             # UI attributes only. No claim to emulate waveform painting.
@@ -108,6 +110,9 @@ class Graph:
                 self.emit(id, output)
             return
         if cls in ['textbutton', 'number', 'flonum', 'umenu','live.numbox']:
+            if cls == 'textbutton' and head in ['text', 'hidden']:
+                s[head] = msg[1]
+                return
             if cls == 'umenu':
                 if head=='clear':s['items']=[];return
                 if head=='append':s.setdefault('items',[]).append(msg[1]);return
@@ -118,7 +123,10 @@ class Graph:
                 # textbutton toggles on bang; number/umenu repeat current value.
                 head = 1-int(s.get('value',0)) if cls=='textbutton' else s.get('value',0)
             if not isinstance(head, (float, int)): return
-            if cls == 'textbutton': head = int(head != 0)
+            if cls == 'textbutton':
+                if not s.get('active', b.get('active', 1)):
+                    return
+                head = int(head != 0)
             else:
                 a=b.get('saved_attribute_attributes',{}).get('valueof',{})
                 low=a.get('parameter_mmin',-1e12) if cls=='live.numbox' else b.get('minimum',-1e12)
@@ -153,6 +161,10 @@ class Graph:
             self.emit(parent, msg, outlets.index(id)); return
         if op == 'prepend': self.emit(id, (words[1],)+msg); return
         if op == 'tosymbol': self.emit(id,(' '.join(map(str,msg)),)); return
+        if op == 'fromsymbol' and words[1:2] == ['@separator']:
+            symbol = msg[1] if head == 'symbol' else head
+            self.emit(id, atoms(' '.join(symbol.split(words[2]))))
+            return
         if op == 'zl' and words[1:] == ['change']:
             if inlet==1:s['list']=msg;return
             changed=msg!=s.get('list')
@@ -235,6 +247,10 @@ class Graph:
         if op == 'sel':
             selectors=atoms(' '.join(words[1:]))
             self.emit(id, BANG if head in selectors else msg, selectors.index(head) if head in selectors else len(selectors)); return
+        if op == 'split':
+            low, high = map(float, words[1:])
+            self.emit(id, msg, int(not low <= head <= high))
+            return
         if op == 'change':
             if head == 'set': s['value']=msg[1]; return
             initial=float(words[1]) if len(words)>1 else 0
@@ -289,7 +305,8 @@ class Graph:
             expression=re.sub(r'\$[if](\d)',lambda m:str(vals[int(m[1])-1]),expression)
             expression=expression.replace('&&',' and ').replace('||',' or ')
             expression=re.sub(r'!(?!=)',' not ',expression)
-            value=eval(expression,{'__builtins__':{},'exp':math.exp,'log10':math.log10})
+            value=eval(expression,{'__builtins__':{},'exp':math.exp,'log10':math.log10,
+                                   'floor':math.floor})
             self.emit(id,(int(value) if isinstance(value,bool) else value,)); return
         if op == 'sprintf':
             # Formatting only; no Max font or locale claim.

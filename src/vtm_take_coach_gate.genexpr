@@ -1,0 +1,9 @@
+// in1: Arrangement REC; in2: coaching permit and reference activity;
+// in3: guided probe stage.
+Param followgrid(0);
+guided = ((in3 >= 1) && (in3 <= 4)) || (in3 == 7);
+listening = (followgrid == 1) && (in1 == 1) && !guided;
+valid = listening && (in2 == 1);
+out1 = valid ? 3 : 0; // Reuse the voiced follow-up's active stage.
+out2 = followgrid != 1 ? 0 : (guided ? 7 : (!listening ? 1 : (!valid ? 2 : 3)));
+out3 = valid;

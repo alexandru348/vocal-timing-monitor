@@ -45,6 +45,32 @@ def result(row):
 
 
 class GuidedTimingProbeTests(unittest.TestCase):
+    def test_rhythm_retries_rejected_baseline_once(self):
+        probe = GuidedProbe(sr=SR, rhythmrequest=1)
+        silence = np.zeros(30 * SR)
+        first = probe.run_probe(silence[:6*SR+80], silence[:6*SR+80])
+        self.assertEqual(first[-1, 0], 3)
+
+        probe.set(rhythmcontrolfailed=1)
+        restarted = probe.run_probe(silence[:1], silence[:1])
+        self.assertEqual(restarted[-1, 0], 2)
+        self.assertEqual(result(restarted[-1])['rhythm_retried'], 1)
+        self.assertEqual(result(restarted[-1])['beat_valid_ms'], 0)
+        self.assertEqual(result(restarted[-1])['speech_valid_ms'], 0)
+
+        probe.set(rhythmcontrolfailed=0)
+        second = probe.run_probe(silence[:5*SR+80], silence[:5*SR+80])
+        self.assertEqual(second[-1, 0], 3)
+        probe.set(rhythmcontrolfailed=1)
+        finished = probe.run_probe(silence, silence)
+        self.assertNotIn(2, finished[:, 0])
+        self.assertEqual(finished[-1, 0], 5)
+        self.assertEqual(result(finished[-1])['rhythm_retried'], 1)
+        probe.set(rhythmrequest=2)
+        new_probe = probe.run_probe(silence[:1], silence[:1])
+        self.assertEqual(new_probe[-1, 0], 1)
+        self.assertEqual(result(new_probe[-1])['rhythm_retried'], 0)
+
     def test_four_cues_use_the_same_clock_as_the_per_cue_report(self):
         n = 30 * SR
         silence = np.zeros(n)

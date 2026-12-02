@@ -36,6 +36,7 @@ hop = max(1, floor(samplerate * (shortframes == 1 ? 0.002 : 0.005) + 0.5));
 confirmationFrames = ((in12 == 2) || (shortframes == 1)) ? 2 : 3;
 stage = in1;
 newProbe = (stage == 1) && (previousStage != 1);
+retryControl = (in12 == 2) && (stage == 2) && (previousStage == 3);
 newSpeech = (stage == 3) && (previousStage != 3);
 validating = (stage == 2) && (in3 == 1);
 ns = state;
@@ -62,7 +63,7 @@ nOnsetClockMs = onsetClockMs;
 nOnsetUsable = onsetUsable;
 timingEvent = 0;
 
-if (newProbe) {
+if (newProbe || retryControl) {
     ns = 0;
     nValidationFrames = 0;
     nValidationEvents = 0;

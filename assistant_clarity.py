@@ -12,7 +12,7 @@ from automatic_calibration import add_diagnostic_calibration_retries
 from studio_ui import PALETTES
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '0.2.52'
+VERSION = '0.2.69'
 NAME = 'Vocal_Timing_Monitor_Asistent_Ritm_Vocal_Semnal_v'+VERSION.replace('.', '_')
 SOURCE = ROOT / 'src/vtm_assistant_clarity.genexpr'
 TIMING_FEATURE_SOURCE = ROOT / 'src/vtm_assistant_features.genexpr'
@@ -475,7 +475,8 @@ TIMING_GUIDED_FIELDS = ('stage', 'calibrated_offset_ms', 'acoustic_lag_ms',
     phase + '_' + field for phase in ('beat', 'speech') for field in
     ('valid_ms', 'candidates', 'measured', 'reference_rejected', 'uncertain',
      'waveform_compared', 'mean_waveform_match')) + (
-    'beat_mic_level', 'beat_reference_level', 'envelope_at_calibrated_offset', 'phrase_mode', 'speech_window_ms')
+    'beat_mic_level', 'beat_reference_level', 'envelope_at_calibrated_offset', 'phrase_mode', 'speech_window_ms',
+    'rhythm_retried')
 TIMING_PHRASE_CUE = 'Spune fraza în ritmul tău · 12 secunde.'
 TIMING_GUIDED_MESSAGES = (
     'Pornește instrumentalul la volumul obișnuit pentru probă.',
@@ -571,6 +572,9 @@ def add_guided_timing_probe(p, ui, *, guided_stop=False, voice_stop_test=False):
     add_energy_attacks(p, engine, cue_outlet, short=True)
     add_voiced_attacks(p, engine)
     add_rhythm_probe(p, ui, engine, guided_stop=guided_stop, voice_stop_test=voice_stop_test)
+    if guided_stop or voice_stop_test:
+        from assistant_voice_stop_test import add_guided_stop_feedback
+        add_guided_stop_feedback(p, ui)
 
 
 def add_energy_attacks(p, guided, cue_outlet, *, short=False):
@@ -665,6 +669,16 @@ def add_rhythm_probe(p, ui, guided, *, guided_stop=False, voice_stop_test=False)
     stage = (guided, 0)
     voiced_review = guided_stop or voice_stop_test
     detector = 'aq-timing-short-energy-attacks' if voiced_review else 'aq-timing-energy-attacks'
+    p.obj('aq-rhythm-control-state', 'snapshot~')
+    p.obj('aq-rhythm-control-failed', '== 3', 2, 1)
+    p.obj('aq-rhythm-control-change', 'change 0', 3, 3)
+    p.obj('aq-rhythm-control-feedback', 'prepend rhythmcontrolfailed')
+    p.wire(detector, 'aq-rhythm-control-state')
+    p.wire('poll', 'aq-rhythm-control-state')
+    p.wire('aq-rhythm-control-state', 'aq-rhythm-control-failed')
+    p.wire('aq-rhythm-control-failed', 'aq-rhythm-control-change')
+    p.wire('aq-rhythm-control-change', 'aq-rhythm-control-feedback')
+    p.wire('aq-rhythm-control-feedback', guided)
     event = sum(size for _, size in TIMING_ENERGY_ATTACKS_FIELDS)
     voiced = 'aq-timing-voiced-attacks'
     onset = [(voiced, 0), (voiced, 4), (voiced, 3)] if voiced_review else [
@@ -726,7 +740,8 @@ def add_rhythm_probe(p, ui, guided, *, guided_stop=False, voice_stop_test=False)
             *(f'TA · reper {i}/4' for i in range(1, 5)),
             'Aștept reperul la 100 BPM…', 'Rămâi în liniște până se termină proba.',
             'Proba de ritm nu poate fi evaluată. Verifică redarea la 100 BPM.',
-            *(f'Reper {i}/4 · {count}' for i in range(1, 5) for count in (3, 2, 1)))
+            *(f'Reper {i}/4 · {count}' for i in range(1, 5) for count in (3, 2, 1)),
+            'Pregătirea audio a fost respinsă. Verifică semnalul.')
     ui.obj('aq-rhythm-cue-route', 'route rhythmcapturecue', 1, 2)
     ui.obj('aq-rhythm-cue-select', 'sel '+' '.join(map(str, range(1, len(cues)+1))), 1, len(cues)+1)
     ui.wire('in', 'aq-rhythm-cue-route')
@@ -925,15 +940,17 @@ def add_speech_cues(p, ui, guided, cue_outlet, prompt_outlet):
 
 
 def make_clarity_patch(test_setup=None, calibration_report=None, *, transport_stop_test=False,
-                       voice_stop_test=False, guided_stop=False):
+                       voice_stop_test=False, guided_stop=False, live_coaching=False):
     if calibration_report is not None and test_setup is None:
         raise ValueError('A calibration report can seed only a personal test build')
     if (transport_stop_test or voice_stop_test) and test_setup is None:
         raise ValueError('The transport Stop test requires a personal test build')
     if sum((transport_stop_test, voice_stop_test, guided_stop)) > 1:
         raise ValueError('Choose one Stop route')
-    if guided_stop and test_setup is not None:
+    if guided_stop and test_setup is not None and not live_coaching:
         raise ValueError('The distributable guided Stop build uses unconfigured audio routing')
+    if live_coaching and not guided_stop:
+        raise ValueError('Live coaching uses the guided Stop build’s Arrangement recording state')
     record = verified_record(calibration_report, test_setup) if calibration_report is not None else None
     patch = make_source_patch()
     p = build.Patch()
@@ -1185,6 +1202,11 @@ def make_clarity_patch(test_setup=None, calibration_report=None, *, transport_st
     if test_setup is not None:
         from assistant_test_setup import apply_test_setup
         apply_test_setup({'patcher': p.p}, test_setup)
+    if live_coaching:
+        from take_coach import add_take_coach
+        add_take_coach(p, signal_graph=signal_graph, feature_source=TIMING_FEATURE_SOURCE,
+                       bleed_source=TIMING_BLEED_SOURCE, voiced_source=TIMING_VOICED_ATTACKS_SOURCE,
+                       grid_source=TIMING_GRID_SOURCE)
     if transport_stop_test:
         from assistant_stop_test import add_transport_stop_test
         add_transport_stop_test(p, ui, signal_graph=signal_graph,
@@ -1195,14 +1217,14 @@ def make_clarity_patch(test_setup=None, calibration_report=None, *, transport_st
 
 
 def write_diagnostic(*, test_setup=None, calibration_report=None, output=None,
-                     transport_stop_test=False, voice_stop_test=False, guided_stop=False):
+                     transport_stop_test=False, voice_stop_test=False, guided_stop=False, live_coaching=False):
     # Public output is generic by default. Personal test builds require an
     # explicit profile AND an output folder outside the repository.
     if test_setup is not None and (output is None or Path(output).resolve().is_relative_to(ROOT)):
         raise ValueError('Personal test builds must be written outside the repository')
     patch = make_clarity_patch(test_setup=test_setup, calibration_report=calibration_report,
                                transport_stop_test=transport_stop_test, voice_stop_test=voice_stop_test,
-                               guided_stop=guided_stop)
+                               guided_stop=guided_stop, live_coaching=live_coaching)
     output = Path(output) if output is not None else ROOT/'dist'
     output.mkdir(parents=True, exist_ok=True)
     destination = output/(NAME+'.amxd')
@@ -1222,6 +1244,7 @@ if __name__ == '__main__':
     parser.add_argument('--local-stop-test', action='store_true')
     parser.add_argument('--local-voice-stop-test', action='store_true')
     parser.add_argument('--guided-stop', action='store_true')
+    parser.add_argument('--live-coaching', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     profile = None
@@ -1233,4 +1256,4 @@ if __name__ == '__main__':
         report = json.loads(args.local_calibration_report.read_text(encoding='utf-8-sig'))
     print(write_diagnostic(test_setup=profile, calibration_report=report, output=args.output,
                            transport_stop_test=args.local_stop_test, voice_stop_test=args.local_voice_stop_test,
-                           guided_stop=args.guided_stop))
+                           guided_stop=args.guided_stop, live_coaching=args.live_coaching))

@@ -4,7 +4,7 @@ Session Auto Stop retains the visible ON choice across repeated takes. Optional 
 
 [Download RC1.7.1 AMXD](dist/Vocal_Timing_Monitor_v0_9_RC1_7_1_Studio.amxd?raw=true) · [Published RC1.6 recovery version](https://github.com/alexandru348/vocal-timing-monitor/releases/tag/v0.9-rc1.6) · [Romanian instructions](README_RO.md)
 
-The experimental vocal timing assistant has its own [0.2.52 prerelease and instructions](docs/ASSISTANT_SIGNAL_0_2_52.md).
+The experimental vocal timing assistant has its own [0.2.69 prerelease and instructions](docs/ASSISTANT_SIGNAL_0_2_69.md).
 
 Use a copied Set and one active analyzer. The device outputs silence; record separately. A new instance uses its own defaults. Select the instrumental actually heard by the microphone, play varied audio without speaking and allow approximately 20 seconds for acquisition/confirmation. Save with Ctrl+S. Relevant audio-path changes require manual recalibration. Auto Stop starts OFF on reload; the automatic-calibration preference and validity marker are stored (12 saved values total).
 

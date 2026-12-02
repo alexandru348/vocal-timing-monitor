@@ -6,6 +6,7 @@
 Param proberequest(0);
 Param phraserequest(0);
 Param rhythmrequest(0);
+Param rhythmcontrolfailed(0);
 Data micFrames(1000);
 Data refFrames(1000);
 Data validFrames(1000);
@@ -14,6 +15,7 @@ History lastrequest(0);
 History lastPhraseRequest(0);
 History lastRhythmRequest(0);
 History phraseMode(0);
+History rhythmRetried(0);
 History stage(0);
 History ticks(0);
 History blocked(0);
@@ -67,6 +69,12 @@ newPhraseRequest = phraserequest != lastPhraseRequest;
 newRhythmRequest = rhythmrequest != lastRhythmRequest;
 newprobe = ((proberequest != lastrequest) || newPhraseRequest || newRhythmRequest) && !busy;
 nPhraseMode = newprobe ? (newRhythmRequest ? 2 : newPhraseRequest) : phraseMode;
+// Relearn the baseline once, before the first rhythm cue. Enter preparation
+// directly so the Stop detector retains the original recording session.
+retryRhythm = (phraseMode == 2) && (stage == 3) && (ticks < 0.5 * samplerate) &&
+              (rhythmcontrolfailed == 1) && !rhythmRetried && permit &&
+              (abs(in6 - capturedOffset) <= 0.0001);
+nRhythmRetried = retryRhythm || (!newprobe && rhythmRetried);
 speechDuration = nPhraseMode == 1 ? 12 * samplerate : (nPhraseMode == 2 ? 1600 * hop : duration);
 ns = stage;
 nt = ticks;
@@ -93,8 +101,8 @@ nmicBaseR = in2 + hp * (micBaseR - in2);
 nrefBaseL = in3 + hp * (refBaseL - in3);
 nrefBaseR = in4 + hp * (refBaseR - in4);
 
-if (newprobe) {
-    ns = 1; nt = 0; nb = 0; noffset = 0;
+if (newprobe || retryRhythm) {
+    ns = retryRhythm ? 2 : 1; nt = 0; nb = 0; noffset = retryRhythm ? capturedOffset : 0;
     nm = 0; nr = 0; nv = 0;
     bc = 0; bm = 0; br = 0; bu = 0; bv = 0; bs = 0; bsim = 0; bml = 0; brl = 0;
     sc = 0; sm = 0; sr = 0; su = 0; sv = 0; ss = 0; ssim = 0;
@@ -185,13 +193,15 @@ out21 = bml / max(1, bv); out22 = brl / max(1, bv);
 out23 = ns == 5 ? ncalScore : 0;
 out24 = nPhraseMode;
 out25 = speechDuration * 1000 / samplerate;
+out26 = nRhythmRetried;
 // Keep the reporting windows in every mode. The reference capture has its own cues.
 cue = ns == 3 ? min(4, 1 + floor(4 * nt / speechDuration)) : 0;
-out26 = cue;
-out27 = nPhraseMode == 2 ? 0 : ((ns == 3) && (nPhraseMode == 1) ? 5 : cue);
+out27 = cue;
+out28 = nPhraseMode == 2 ? 0 : ((ns == 3) && (nPhraseMode == 1) ? 5 : cue);
 lastrequest = proberequest; stage = ns; ticks = nt; blocked = min(nb, 4 * samplerate);
 lastPhraseRequest = phraserequest; phraseMode = nPhraseMode;
 lastRhythmRequest = rhythmrequest;
+rhythmRetried = nRhythmRetried;
 capturedOffset = noffset;
 micBaseL = nmicBaseL; micBaseR = nmicBaseR; refBaseL = nrefBaseL; refBaseR = nrefBaseR;
 micSum = nm; refSum = nr; validSum = nv;

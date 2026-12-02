@@ -24,6 +24,20 @@ def add_guided_voice_stop(p, ui, stage, mode, capture, review, voiced, *, test_c
     p.wire('ready-defer', 'voice-stop-mask-rails')
     p.wire('voice-stop-mask-rails', voiced)
 
+    # A clock or DSP safety interruption invalidates a request, while a
+    # transport, recording or control change invalidates the entire probe.
+    p.obj('voice-stop-session-change', 't b')
+    p.obj('voice-stop-session-count', 'counter 1 1000000000', 5, 4)
+    p.obj('voice-stop-session-tag', 'prepend sessiontoken')
+    for source in ('ast-rec-off', 'api-lost', 'deviceon-change',
+                   *(f'as-control-{index}' for index in range(7))):
+        p.wire(source, 'voice-stop-session-change')
+    p.wire('as-play-update', 'voice-stop-session-change', 1)
+    p.wire('ready-trigger', 'voice-stop-session-change', 2)
+    p.wire('voice-stop-session-change', 'voice-stop-session-count')
+    p.wire('voice-stop-session-count', 'voice-stop-session-tag')
+    p.wire('voice-stop-session-tag', engine)
+
     p.obj('voice-stop-generation', 'prepend generation')
     p.wire('as-generation', 'voice-stop-generation')
     p.wire('voice-stop-generation', engine)
@@ -74,14 +88,33 @@ def add_guided_voice_stop(p, ui, stage, mode, capture, review, voiced, *, test_c
     hint = ('Test Stop · pornește REC în Arrangement, apoi Probă ritm.' if test_cue else
             'Oprire auto se aplică în Probă ritm, cu REC în Arrangement.')
     ui.label('voice-stop-test-hint', hint, [20, 835, 600, 21], 13)
+
+
+def add_guided_stop_feedback(p, ui):
+    note = 'aq-guided-timing-note'
+    gate = 'voice-stop-probe-note-gate'
+    ui.obj(gate, 'gate 1 1', 2, 1)
+    for wrapped in ui.p['lines']:
+        line = wrapped['patchline']
+        if line['destination'] == [note, 0]:
+            line['destination'] = [gate, 1]
+    ui.wire(gate, note)
+
+    # Live may acknowledge Stop before or after the probe sees the clock loss.
     p.msg('voice-stop-status', 'voicestopconfirmed')
     p.wire('stop-confirmed', 'voice-stop-status')
     p.wire('voice-stop-status', 'asrc-popup')
     ui.obj('voice-stop-status-route', 'route voicestopconfirmed', 1, 2)
-    ui.msg('voice-stop-status-label', 'set Ableton a confirmat oprirea automată.')
-    ui.msg('voice-stop-hint-reset', 'set '+hint)
+    ui.obj('voice-stop-status-hold', 't b b', 1, 2)
+    ui.msg('voice-stop-status-close-gate', '0')
+    ui.msg('voice-stop-status-open-gate', '1')
+    ui.msg('voice-stop-status-label', 'set Oprire automată confirmată. Apasă Salvează raportul.')
     ui.wire('in', 'voice-stop-status-route')
-    ui.wire('voice-stop-status-route', 'voice-stop-status-label')
-    ui.wire('voice-stop-status-label', 'voice-stop-test-hint')
-    ui.wire('aq-guided-rhythm-bang', 'voice-stop-hint-reset')
-    ui.wire('voice-stop-hint-reset', 'voice-stop-test-hint')
+    ui.wire('voice-stop-status-route', 'voice-stop-status-hold')
+    ui.wire('voice-stop-status-hold', 'voice-stop-status-close-gate', 1)
+    ui.wire('voice-stop-status-close-gate', gate)
+    ui.wire('voice-stop-status-hold', 'voice-stop-status-label')
+    ui.wire('voice-stop-status-label', note)
+    for probe in ('timing', 'phrase', 'rhythm'):
+        ui.wire(f'aq-guided-{probe}-bang', 'voice-stop-status-open-gate')
+    ui.wire('voice-stop-status-open-gate', gate)
