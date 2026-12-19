@@ -1,3 +1,23 @@
+# Vocal Timing Monitor Assistant 0.2.70 — UI Refresh
+
+Max for Live prerelease for Ableton Live 12.
+
+### What’s new
+
+- Light and dark themes now match across the device, monitor, settings and source panel. Softer dividers in the light theme make each section easier to scan.
+- Timing feedback pairs a colored symbol with a short message and the offset in milliseconds. The microphone and instrumental waveforms share a six-second timeline.
+- The compact monitor places the take summary next to the replay and loop controls. Romanian labels and instructions are shorter throughout.
+
+### Validation
+
+The audio analysis, calibration and Auto Stop logic are unchanged from 0.2.69. All 655 automated tests passed. Both themes, the waveforms, settings and source panel were checked in Ableton Live 12 Suite on Windows using the preconfigured R3 build. Repeatable Auto Stop detection with live vocals in the public build still needs validation.
+
+### Installation
+
+Download the standard `.amxd` file from **Assets** and load it on a dedicated vocal analysis track. The device outputs silence, so keep it off the Main track. Select your instrumental in Settings and follow the [Romanian setup instructions](https://github.com/alexandru348/vocal-timing-monitor/blob/assistant-v0.2.70-prerelease/docs/ASSISTANT_SIGNAL_0_2_70.md).
+
+AMXD SHA-256 `0b1d2593e8b44b2f643414256969506ccaabbaa93996509b10fe0ae983e47994`
+
 # 0.9 RC1.7.1 Studio — owner-tested prerelease
 
 ## Changes

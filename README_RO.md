@@ -1,10 +1,14 @@
+# Vocal Timing Monitor Assistant 0.2.70
+
+[Asistent de ritm vocal 0.2.70](https://github.com/alexandru348/vocal-timing-monitor/releases/tag/assistant-v0.2.70) · [Ghid de instalare și utilizare](docs/ASSISTANT_SIGNAL_0_2_70.md)
+
+Pe această ramură, comanda `python assistant_ui.py` generează varianta standard a asistentului. Instrucțiunile de mai jos descriu dispozitivul separat Studio.
+
 # Vocal Timing Monitor — 0.9 RC1.7.1 Studio
 
 Două îmbunătățiri cerute: Oprire auto rămâne ON între take-uri, iar calibrarea poate porni automat când lipsește compensarea. Versiune prerelease verificată de proprietar în Ableton Live 12 Suite, Windows, la 44,1 kHz, în limitele descrise în raportul de testare. [English](README.md).
 
 [Plugin RC1.7.1](dist/Vocal_Timing_Monitor_v0_9_RC1_7_1_Studio.amxd?raw=true) · [RC1.6 publicată, pentru revenire](https://github.com/alexandru348/vocal-timing-monitor/releases/tag/v0.9-rc1.6)
-
-Pentru asistentul vocal experimental, vezi [versiunea 0.2.69 și instrucțiunile](docs/ASSISTANT_SIGNAL_0_2_69.md).
 
 ## Prima folosire
 

@@ -1,10 +1,14 @@
+# Vocal Timing Monitor Assistant 0.2.70
+
+[Vocal Timing Monitor Assistant 0.2.70 — UI Refresh](https://github.com/alexandru348/vocal-timing-monitor/releases/tag/assistant-v0.2.70) · [Romanian setup guide](docs/ASSISTANT_SIGNAL_0_2_70.md)
+
+This branch builds the standard Max for Live Assistant with `python assistant_ui.py`. The Studio instructions below cover the separate Studio device.
+
 # Vocal Timing Monitor — 0.9 RC1.7.1 Studio
 
 Session Auto Stop retains the visible ON choice across repeated takes. Optional first-use calibration defaults ON and runs only when compensation is absent, a selected digital reference is audible, playback is permitted, REC and Auto Stop are OFF. Reuse successful saved values (including conclusive zero); manual recalibration remains available. No continuous vocal-error learning or recorded-clip movement.
 
 [Download RC1.7.1 AMXD](dist/Vocal_Timing_Monitor_v0_9_RC1_7_1_Studio.amxd?raw=true) · [Published RC1.6 recovery version](https://github.com/alexandru348/vocal-timing-monitor/releases/tag/v0.9-rc1.6) · [Romanian instructions](README_RO.md)
-
-The experimental vocal timing assistant has its own [0.2.69 prerelease and instructions](docs/ASSISTANT_SIGNAL_0_2_69.md).
 
 Use a copied Set and one active analyzer. The device outputs silence; record separately. A new instance uses its own defaults. Select the instrumental actually heard by the microphone, play varied audio without speaking and allow approximately 20 seconds for acquisition/confirmation. Save with Ctrl+S. Relevant audio-path changes require manual recalibration. Auto Stop starts OFF on reload; the automatic-calibration preference and validity marker are stored (12 saved values total).
 
